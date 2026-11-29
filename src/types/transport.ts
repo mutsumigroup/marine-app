@@ -2,6 +2,7 @@
 export interface TransportReport {
   id: string
   date: string
+  ship_name: string        // 船名
   from_area: string        // 出発エリア
   to_area: string          // 到着エリア
   fare: number             // 旅客運送手当

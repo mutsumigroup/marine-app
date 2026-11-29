@@ -215,6 +215,7 @@ function TransportInvoiceSheet({ month, reports: initReports, settings, onClose,
               <thead>
                 <tr style={{ borderBottom: '1px solid #ddd' }}>
                   <th style={thS}>日付</th>
+                  <th style={thS}>船名</th>
                   <th style={thS}>区間</th>
                   <th style={thS}>乗客</th>
                   <th style={{ ...thS, textAlign: 'right' }}>旅客運送報酬</th>
@@ -230,6 +231,7 @@ function TransportInvoiceSheet({ month, reports: initReports, settings, onClose,
                   return (
                     <tr key={r.id} style={{ borderBottom: '0.5px solid #eee' }}>
                       <td style={tdS}>{r.date}</td>
+                      <td style={tdS}>{r.ship_name || '—'}</td>
                       <td style={tdS}>{area}</td>
                       <td style={{ ...tdS, fontSize: 10, color: '#666' }}>{r.passengers || '—（点呼のみ）'}</td>
                       <td style={{ ...tdS, textAlign: 'right' }}>
