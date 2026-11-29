@@ -201,16 +201,6 @@ function CombinedInvoiceSheet({ c, settings, onClose }: {
             <div>
               <div style={{ fontSize: 10, color: '#999', marginBottom: 3 }}>請求先</div>
               <div style={{ fontSize: 15, fontWeight: 500 }}>{settings.client_name} 御中</div>
-              {(() => {
-                const shipNames = Array.from(new Set(c.shipReports.map(r => r.ship).filter(Boolean))).sort()
-                if (shipNames.length === 0) return null
-                return (
-                  <>
-                    <div style={{ fontSize: 10, color: '#999', marginTop: 8, marginBottom: 3 }}>対象船舶</div>
-                    <div style={{ fontSize: 12, color: '#333', maxWidth: 260 }}>{shipNames.join('、')}</div>
-                  </>
-                )
-              })()}
             </div>
             <div style={{ textAlign: 'right', fontSize: 11, color: '#666', lineHeight: 1.8 }}>
               <div>件名: {c.month}分 船舶・送迎業務費（合算）</div>
