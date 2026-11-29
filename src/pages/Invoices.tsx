@@ -111,6 +111,8 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
   const navigate = useNavigate()
   const monthReports = reports.filter(r => r.bill_month === inv.billing_month)
   const pr = settings.prices ?? {}
+  // ✅ 対象船舶名の一覧（請求書に表示するため）
+  const shipNames = Array.from(new Set(monthReports.map(r => r.ship).filter(Boolean))).sort()
 
   const initRows = () => {
     const catSum: Record<string, { count: number; crew: number }> = {}
@@ -320,6 +322,12 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
             <div>
               <div style={{ fontSize: 10, color: '#999', marginBottom: 3 }}>請求先</div>
               <div style={{ fontSize: 15, fontWeight: 500 }}>{settings.client_name} 御中</div>
+              {shipNames.length > 0 && (
+                <div style={{ fontSize: 10, color: '#999', marginTop: 8, marginBottom: 3 }}>対象船舶</div>
+              )}
+              {shipNames.length > 0 && (
+                <div style={{ fontSize: 12, color: '#333', maxWidth: 260 }}>{shipNames.join('、')}</div>
+              )}
             </div>
             <div style={{ textAlign: 'right', fontSize: 11, color: '#666', lineHeight: 1.8 }}>
               <div>件名: {inv.billing_month}分 業務委託費</div>
