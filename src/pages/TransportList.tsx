@@ -41,9 +41,17 @@ function EditModal({ report, onClose, onSave, onDelete, dailyMail, fareMap }: {
 
   const set = (key: string) => (v: string | number) => setF(prev => ({ ...prev, [key]: v }))
 
-  const fromAreas = Object.keys(fareMap).sort()
-  const toAreas = f.fromArea && fareMap[f.fromArea] ? Object.keys(fareMap[f.fromArea]).sort() : []
-  const fare = (f.fromArea && f.toArea && fareMap[f.fromArea]?.[f.toArea] !== undefined) ? fareMap[f.fromArea][f.toArea] : null
+  const fromAreasRaw = Object.keys(fareMap).sort()
+  // ✅ FIX: 料金マスターに無い（表記ゆれ等で一致しない）出発・到着エリアも
+  // 選択肢に残し、プルダウンが空白表示になって上書きされないようにする
+  const fromAreas = f.fromArea && !fromAreasRaw.includes(f.fromArea) ? [f.fromArea, ...fromAreasRaw] : fromAreasRaw
+  const toAreasRaw = f.fromArea && fareMap[f.fromArea] ? Object.keys(fareMap[f.fromArea]).sort() : []
+  const toAreas = f.toArea && !toAreasRaw.includes(f.toArea) ? [f.toArea, ...toAreasRaw] : toAreasRaw
+  const matchedFare = (f.fromArea && f.toArea && fareMap[f.fromArea]?.[f.toArea] !== undefined) ? fareMap[f.fromArea][f.toArea] : null
+  // ✅ FIX: 出発・到着エリアを変更していない場合、料金マスターに一致が
+  // 無くても保存済みの金額を保持する（自動計算の不一致で¥0に上書きされるのを防ぐ）
+  const areaUnchanged = f.fromArea === report.from_area && f.toArea === report.to_area
+  const fare = matchedFare !== null ? matchedFare : (areaUnchanged ? report.fare : null)
   const tenkoOpt = TENKO_OPTIONS[f.tenkoIdx] ?? TENKO_OPTIONS[0]
   const tenkoFee = tenkoOpt.value
   const tollFee = parseInt(f.toll) || 0
@@ -135,6 +143,11 @@ function EditModal({ report, onClose, onSave, onDelete, dailyMail, fareMap }: {
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>旅客運送報酬（自動計算）<br /><span style={{ fontSize: 13, color: fare !== null ? 'var(--success)' : 'var(--text-muted)' }}>{f.fromArea && f.toArea ? `${f.fromArea} → ${f.toArea}` : '—'}</span></div>
             <div style={{ fontSize: 22, fontWeight: 700, color: fare !== null ? 'var(--success)' : 'var(--text-muted)' }}>{fare !== null ? `¥${fare.toLocaleString()}` : '¥ —'}</div>
           </div>
+          {matchedFare === null && areaUnchanged && fare !== null && (
+            <div style={{ fontSize: 11, color: 'var(--danger, #d97706)', marginTop: -6, marginBottom: 10 }}>
+              ⚠ このエリアは料金マスターに完全一致がありません（表記ゆれの可能性）。保存済みの金額をそのまま表示しています。
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 500 }}>点呼手当</div>
