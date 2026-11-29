@@ -401,8 +401,11 @@ export default function CombinedInvoices({ invoices, reports, settings, onSendCo
   const combined: CombinedMonth[] = [...months].sort((a, b) => b.localeCompare(a)).map(month => {
     const invoice = invoices.find(i => i.billing_month === month) ?? null
     const shipReports = reports.filter(r => r.bill_month === month)
-    const shipSub = shipReports.reduce((s, r) => s + (r.amount ?? 0), 0)
-    const shipTax = Math.floor(shipSub * 0.1)
+    // ✅ FIX: 請求書管理でインライン編集・保存済みの金額があれば、それを優先して使う
+    // （常に日報の生データから再計算すると、インライン編集した金額と合算請求書の表示が
+    //   食い違ってしまうため。業務立替金(shipExp)が invoice.expense_items を優先するのと同じ考え方）
+    const shipSub = invoice ? invoice.subtotal : shipReports.reduce((s, r) => s + (r.amount ?? 0), 0)
+    const shipTax = invoice ? invoice.tax : Math.floor(shipSub * 0.1)
     const shipExp = (() => {
       if (invoice?.expense_items && invoice.expense_items.length > 0) {
         return invoice.expense_items.reduce((s, e) => s + e.amount, 0)
