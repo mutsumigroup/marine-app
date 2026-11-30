@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Card, CardTitle, Field, Input, Grid, Divider, Btn, PageHeader } from '../components/UI'
 import { CATEGORIES } from '../types'
 import type { Settings as SettingsType } from '../types'
@@ -15,12 +15,16 @@ export default function Settings({ settings, onSave }: Props) {
   const [activeTab, setActiveTab] = useState<'basic' | 'ship' | 'transport' | 'email'>('basic')
 
   // 送迎エリア管理
-  interface TransportArea { from: string; to: string; fare: number }
+  interface TransportArea { id?: string; from: string; to: string; fare: number }
   const [areas, setAreas] = useState<TransportArea[]>([])
   const [savingAreas, setSavingAreas] = useState(false)
   const [areaMsg, setAreaMsg] = useState('')
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null)
+  // ✅ FIX: 読み込んだ時点のスナップショット（ユーザーが実際に編集した行だけを
+  // 判定するための基準値）。idをキーに保持する。
+  const baselineAreasRef = useRef<Map<string, { from: string; to: string; fare: number }>>(new Map())
+  const areasDirtyRef = useRef(false)
 
   useEffect(() => { setF(settings) }, [settings])
 
@@ -28,22 +32,35 @@ export default function Settings({ settings, onSave }: Props) {
     const load = async () => {
       const { data } = await supabase.from('transport_fare_settings').select('*').order('from_area')
       if (data && data.length > 0) {
-        setAreas(data.map((d: any) => ({ from: d.from_area, to: d.to_area, fare: d.fare })))
+        const loaded = data.map((d: any) => ({ id: d.id as string, from: d.from_area, to: d.to_area, fare: d.fare }))
+        setAreas(loaded)
+        baselineAreasRef.current = new Map(loaded.map(a => [a.id!, { from: a.from, to: a.to, fare: a.fare }]))
       } else {
         const defaults: TransportArea[] = []
         Object.entries(FARE_TABLE).forEach(([from, tos]) => {
           Object.entries(tos).forEach(([to, fare]) => defaults.push({ from, to, fare }))
         })
         setAreas(defaults)
+        baselineAreasRef.current = new Map()
       }
+      areasDirtyRef.current = false
     }
     load()
+    // ✅ FIX: このページを開いたまま時間が経ち、他の場所（別タブ・別デバイス等）で
+    // 料金マスターが更新された場合に古いデータのまま保存して上書きしてしまわない
+    // よう、未編集の状態で画面に戻ってきたときは最新データを再読み込みする。
+    const onVisible = () => { if (document.visibilityState === 'visible' && !areasDirtyRef.current) load() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible) }
   }, [])
 
-  const addArea = () => setAreas(prev => [...prev, { from: '', to: '', fare: 0 }])
-  const updateArea = (idx: number, field: keyof TransportArea, val: string | number) =>
+  const addArea = () => { areasDirtyRef.current = true; setAreas(prev => [...prev, { from: '', to: '', fare: 0 }]) }
+  const updateArea = (idx: number, field: keyof TransportArea, val: string | number) => {
+    areasDirtyRef.current = true
     setAreas(prev => { const list = [...prev]; list[idx] = { ...list[idx], [field]: field === 'fare' ? (parseInt(val as string) || 0) : val }; return list })
-  const removeArea = (idx: number) => setAreas(prev => prev.filter((_, i) => i !== idx))
+  }
+  const removeArea = (idx: number) => { areasDirtyRef.current = true; setAreas(prev => prev.filter((_, i) => i !== idx)) }
   const moveArea = (from: number, to: number) => setAreas(prev => {
     const list = [...prev]; const [item] = list.splice(from, 1); list.splice(to, 0, item); return list
   })
@@ -51,9 +68,46 @@ export default function Settings({ settings, onSave }: Props) {
   const saveAreas = async () => {
     setSavingAreas(true); setAreaMsg('')
     try {
-      await supabase.from('transport_fare_settings').delete().neq('id', '00000000-0000-0000-0000-000000000000')
-      const inserts = areas.filter(a => a.from && a.to).map(a => ({ from_area: a.from, to_area: a.to, fare: a.fare }))
-      if (inserts.length > 0) { const { error } = await supabase.from('transport_fare_settings').insert(inserts); if (error) throw error }
+      // ✅ FIX: テーブル全体を削除して丸ごと作り直す方式をやめ、
+      // 「実際にユーザーが編集した行」だけを更新・追加・削除するようにする。
+      // こうすることで、このページを開いている間に他の場所で変更された
+      // （このユーザーが触っていない）行を、古いスナップショットで
+      // 誤って上書きしてしまうことがなくなる。
+      const baseline = baselineAreasRef.current
+      const currentIds = new Set(areas.filter(a => a.id).map(a => a.id!))
+
+      const toInsert = areas.filter(a => !a.id && a.from && a.to)
+        .map(a => ({ from_area: a.from, to_area: a.to, fare: a.fare }))
+
+      const toUpsert = areas.filter(a => {
+        if (!a.id || !a.from || !a.to) return false
+        const base = baseline.get(a.id)
+        return !base || base.from !== a.from || base.to !== a.to || base.fare !== a.fare
+      }).map(a => ({ id: a.id, from_area: a.from, to_area: a.to, fare: a.fare }))
+
+      const toDeleteIds = [...baseline.keys()].filter(id => !currentIds.has(id))
+
+      if (toDeleteIds.length > 0) {
+        const { error } = await supabase.from('transport_fare_settings').delete().in('id', toDeleteIds)
+        if (error) throw error
+      }
+      if (toUpsert.length > 0) {
+        const { error } = await supabase.from('transport_fare_settings').upsert(toUpsert)
+        if (error) throw error
+      }
+      if (toInsert.length > 0) {
+        const { error } = await supabase.from('transport_fare_settings').insert(toInsert)
+        if (error) throw error
+      }
+
+      // 保存後は最新データを読み直してローカル状態・基準値を同期する
+      const { data } = await supabase.from('transport_fare_settings').select('*').order('from_area')
+      if (data) {
+        const loaded = data.map((d: any) => ({ id: d.id as string, from: d.from_area, to: d.to_area, fare: d.fare }))
+        setAreas(loaded)
+        baselineAreasRef.current = new Map(loaded.map(a => [a.id!, { from: a.from, to: a.to, fare: a.fare }]))
+      }
+      areasDirtyRef.current = false
       setAreaMsg('success')
     } catch { setAreaMsg('error') }
     setSavingAreas(false)
