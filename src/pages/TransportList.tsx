@@ -228,7 +228,9 @@ export default function TransportList({ dailyMail = '' }: { dailyMail?: string }
 
   const totalFare = filtered.reduce((s, r) => s + (r.fare ?? 0), 0)
   const totalTenko = filtered.reduce((s, r) => s + (r.tenko_fee ?? 0), 0)
-  const totalAmount = filtered.reduce((s, r) => s + (r.total ?? 0), 0)
+  // ✅ FIX: 合計は保存済みのtotal列ではなく、旅客運送報酬+点呼手当+高速代等から都度計算する
+  // （送迎請求書・合算請求書と同じ計算方法に揃えることで、画面間で金額が食い違わないようにする）
+  const totalAmount = filtered.reduce((s, r) => s + (r.fare ?? 0) + (r.tenko_fee ?? 0) + (r.toll_fee ?? 0), 0)
 
   const handleSave = (updated: TransportReport) => { setReports(prev => prev.map(r => r.id === updated.id ? updated : r)); setEditReport(null) }
   const handleDelete = (id: string) => { setReports(prev => prev.filter(r => r.id !== id)); setEditReport(null) }
@@ -288,7 +290,7 @@ export default function TransportList({ dailyMail = '' }: { dailyMail?: string }
                   <td style={{ padding: '10px 8px', fontSize: 12, textAlign: 'right' }}>{r.fare > 0 ? `¥${r.fare.toLocaleString()}` : '—'}</td>
                   <td style={{ padding: '10px 8px', fontSize: 11, textAlign: 'right' }}>{r.tenko_fee > 0 ? <><div>¥{r.tenko_fee.toLocaleString()}</div><div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{r.tenko_label}</div></> : '—'}</td>
                   <td style={{ padding: '10px 8px', fontSize: 12, textAlign: 'right', color: 'var(--text-muted)' }}>{r.toll_fee > 0 ? `¥${r.toll_fee.toLocaleString()}` : '—'}</td>
-                  <td style={{ padding: '10px 8px', fontSize: 12, textAlign: 'right', fontWeight: 700, color: 'var(--accent)' }}>¥{(r.total ?? 0).toLocaleString()}</td>
+                  <td style={{ padding: '10px 8px', fontSize: 12, textAlign: 'right', fontWeight: 700, color: 'var(--accent)' }}>¥{((r.fare ?? 0) + (r.tenko_fee ?? 0) + (r.toll_fee ?? 0)).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>
