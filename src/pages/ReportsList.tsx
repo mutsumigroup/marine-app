@@ -655,7 +655,7 @@ export default function ReportsList({ reports, onUpdateAmount, onSavePdf, onUpda
   const [filterCategory, setFilterCategory] = useState('')
   const [filterExpense, setFilterExpense] = useState('')
   const [filterShip, setFilterShip] = useState('')
-  const openPdfFromList = async (reportId: string, voucherData: string | undefined, e: React.MouseEvent) => {
+  const openPdfFromList = async (reportId: string, voucherData: string | undefined, e: React.MouseEvent, index: number = 0) => {
     e.stopPropagation()
     try {
       const openUrl = (u: string) => {
@@ -672,7 +672,8 @@ export default function ReportsList({ reports, onUpdateAmount, onSavePdf, onUpda
       }
       const cached = voucherCache[reportId] ?? voucherData
       const urlStr = cached ?? ''
-      const url = urlStr.split('|||').filter((p: string) => p.startsWith('http') || p.startsWith('data:'))[0]
+      const cachedUrls = urlStr.split('|||').filter((p: string) => p.startsWith('http') || p.startsWith('data:'))
+      const url = cachedUrls[index] ?? cachedUrls[0]
       if (url) { openUrl(url); return }
       setFetchingVoucherId(reportId)
       const full = await api.fetchReportById(reportId)
@@ -681,7 +682,7 @@ export default function ReportsList({ reports, onUpdateAmount, onSavePdf, onUpda
       setVoucherCache(prev => ({ ...prev, [reportId]: full.voucher }))
       const urls = full.voucher.split('|||').filter((p: string) => p.startsWith('http') || p.startsWith('data:'))
       if (!urls[0]) { alert('PDFデータの形式が不正です'); return }
-      openUrl(urls[0])
+      openUrl(urls[index] ?? urls[0])
     } catch (err) {
       setFetchingVoucherId(null)
       alert('PDFを開けませんでした: ' + (err as Error).message)
@@ -1148,8 +1149,8 @@ export default function ReportsList({ reports, onUpdateAmount, onSavePdf, onUpda
                                 const vkey = `${r.id}_${i}`
                                 return (<div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                   {voucherSelectMode && <input type="checkbox" checked={selectedVouchers.has(vkey)} onChange={() => toggleVoucher(vkey)} style={{ cursor: 'pointer', accentColor: 'var(--accent)' }} />}
-                                  <button onClick={(e) => openPdfFromList(r.id, cached, e)} style={{ color: 'var(--accent)', textDecoration: 'underline', fontSize: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>🔗 PDF{links.length > 1 ? i+1 : ''}</button>
-                                  <button onClick={(e) => openPdfFromList(r.id, cached, e)} style={{ color: '#7c3aed', fontSize: 11, background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px' }} title="プレビュー">👀</button>
+                                  <button onClick={(e) => openPdfFromList(r.id, cached, e, i)} style={{ color: 'var(--accent)', textDecoration: 'underline', fontSize: 10, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>🔗 PDF{links.length > 1 ? i+1 : ''}</button>
+                                  <button onClick={(e) => openPdfFromList(r.id, cached, e, i)} style={{ color: '#7c3aed', fontSize: 11, background: 'none', border: 'none', cursor: 'pointer', padding: '0 2px' }} title="プレビュー">👀</button>
                                 </div>)
                               })}</>
                             }
