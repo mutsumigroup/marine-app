@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 // 新しいものが先頭。バージョンは更新日ベース（例: 2026.11.27）。
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2026.12.01',
+    date: '2026-12-01',
+    changes: [
+      '日報一覧（テーブル表示）でVoucherが複数枚ある場合、PDF2枚目以降のリンクを押しても常に1枚目が開いてしまう不具合を修正',
+    ],
+  },
+  {
     version: '2026.11.30',
     date: '2026-11-30',
     changes: [
