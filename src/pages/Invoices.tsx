@@ -113,15 +113,18 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
   const pr = settings.prices ?? {}
 
   const initRows = () => {
-    const catSum: Record<string, { count: number; crew: number }> = {}
+    // 件数・船員数の集計に加え、金額は日報に実際に入力された売上金額を区分ごとに合算する。
+    // （単価マスタから再計算すると、日報側で個別に調整された金額・無報酬扱いの日報と食い違うため）
+    const catSum: Record<string, { count: number; crew: number; amount: number }> = {}
     monthReports.forEach(r => {
-      if (!catSum[r.category]) catSum[r.category] = { count: 0, crew: 0 }
+      if (!catSum[r.category]) catSum[r.category] = { count: 0, crew: 0, amount: 0 }
       catSum[r.category].count++
       catSum[r.category].crew += r.crew
+      catSum[r.category].amount += r.amount ?? 0
     })
     return Object.entries(catSum).map(([cat, d]) => {
       const p = pr[cat] ?? { ship: 10000, crew: 1000 }
-      return { cat, count: d.count, crew: d.crew, shipP: p.ship, crewP: p.crew ?? 0 }
+      return { cat, count: d.count, crew: d.crew, shipP: p.ship, crewP: p.crew ?? 0, amount: d.amount }
     })
   }
 
@@ -239,15 +242,15 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
   }
   const [dirty, setDirty] = useState(false)
 
-  // ✅ FIX: 業務小計はrowsの計算値から（テーブル表示と一致 & インライン編集に即時反映）
-  const subtotal = rows.reduce((s, r) => s + r.count * r.shipP + r.crew * r.crewP, 0)
+  // 業務小計は各区分の実際の売上金額（日報一覧と一致）の合計から算出する
+  const subtotal = rows.reduce((s, r) => s + r.amount, 0)
   // ✅ FIX: 消費税は切り捨て（日本の標準的な計算方法）
   const tax = Math.floor(subtotal * 0.1)
   const bizTotal = subtotal + tax
   const expenses = expItems.reduce((s, e) => s + e.amount, 0)
   const total = bizTotal + expenses
 
-  const setRow = useCallback((i: number, field: 'count' | 'crew', v: number) => {
+  const setRow = useCallback((i: number, field: 'count' | 'crew' | 'amount', v: number) => {
     setRows(prev => prev.map((r, idx) => idx === i ? { ...r, [field]: v } : r))
     setDirty(true)
   }, [])
@@ -332,7 +335,7 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
           </div>
           <div style={{ marginBottom: 16 }}>
             <div style={{ fontSize: 10, fontWeight: 600, color: '#888', letterSpacing: '.5px', textTransform: 'uppercase', marginBottom: 4 }}>業務明細</div>
-            <div className="no-print" style={{ fontSize: 10, color: '#aaa', marginBottom: 6 }}>件数・船員数をクリックして編集できます</div>
+            <div className="no-print" style={{ fontSize: 10, color: '#aaa', marginBottom: 6 }}>金額をクリックして編集できます（件数・船員数は日報の実績を表示）</div>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ borderBottom: '1px solid #ddd' }}>
@@ -345,14 +348,13 @@ function InvoiceSheet({ inv, reports, settings, onClose, onSend, onUpdateInvoice
               </thead>
               <tbody>
                 {rows.map((r, i) => {
-                  const line = r.count * r.shipP + r.crew * r.crewP
                   return (
                     <tr key={i} style={{ borderBottom: '0.5px solid #eee' }}>
                       <td style={{...tdS, cursor: 'pointer', color: 'var(--accent)', textDecoration: 'underline dotted', textUnderlineOffset: 3}} onClick={() => { navigate(`/reports?category=${encodeURIComponent(r.cat)}&month=${inv.billing_month}&from=invoices`) }}>{r.cat}</td>
-                      <td style={{ ...tdS, textAlign: 'right' }}><InlineNum value={r.count} onChange={v => setRow(i, 'count', v)} width={40} />隻</td>
-                      <td style={{ ...tdS, textAlign: 'right' }}><InlineNum value={r.crew} onChange={v => setRow(i, 'crew', v)} width={40} />名</td>
+                      <td style={{ ...tdS, textAlign: 'right', color: '#888' }}>{r.count}隻</td>
+                      <td style={{ ...tdS, textAlign: 'right', color: '#888' }}>{r.crew}名</td>
                       <td style={{ ...tdS, textAlign: 'right', color: '#888' }}>¥{r.shipP.toLocaleString()} / ¥{r.crewP.toLocaleString()}</td>
-                      <td style={{ ...tdS, textAlign: 'right', fontWeight: 500 }}>¥{line.toLocaleString()}</td>
+                      <td style={{ ...tdS, textAlign: 'right', fontWeight: 500 }}>¥<InlineNum value={r.amount} onChange={v => setRow(i, 'amount', v)} width={70} /></td>
                     </tr>
                   )
                 })}
